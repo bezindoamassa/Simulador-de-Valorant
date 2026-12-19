@@ -51,7 +51,7 @@ summary{cursor:pointer;margin:14px 0 8px;font-weight:600}
 <h1>Simulador de Pick’ems</h1>
 <p>Digite os rounds de cada mapa. O vencedor da série avança sozinho.</p>
 <div class="bar">
-<select id="fmt" aria-label="Formato"><option value="show">Jogo único (show match)</option><option value="kick">Formato Kickoff (12 times)</option><option value="stage">Formato Stage (12 times)</option><option value="masters">Formato Masters (12 times)</option><option value="champs">Formato Champions (16 times)</option><option value="swiss">Suíço (16 times) + playoffs</option><option value="d8">8 times, dupla eliminação</option><option value="s8">8 times, mata-mata (quartas)</option><option value="s16">16 times, mata-mata (oitavas)</option></select>
+<select id="fmt" aria-label="Formato"><option value="show">Jogo único (show match)</option><option value="kick">Formato Kickoff (12 times)</option><option value="stage">Formato Stage (12 times)</option><option value="masters">Formato Masters (12 times)</option><option value="champs">Formato Champions (16 times)</option><option value="swiss">Suíço (16 times) + playoffs</option><option value="q5">Qualificatório 5 times</option><option value="q6">Qualificatório 6 times</option><option value="q7">Qualificatório 7 times</option><option value="q8">Qualificatório 8 times</option><option value="q10">Qualificatório 10 times</option><option value="q13">Qualificatório 13 times</option></select>
 <button id="shuffle">Sortear confrontos</button>
 <button id="sim">Simular tudo</button><select id="region" aria-label="Região das equipes"><option value="">Todas (sorteio)</option><option>Americas</option><option>EMEA</option><option>APAC</option><option>CN</option></select><button id="use">Usar equipes cadastradas</button><label>Zebra <select id="luck"><option value="0.5">Pouca</option><option value="1">Normal</option><option value="2">Muita</option></select></label>
 <button id="backup">💾 Fazer backup</button><button id="clear">Limpar placares</button>
@@ -70,15 +70,18 @@ summary{cursor:pointer;margin:14px 0 8px;font-weight:600}
 <script>
 const defaults=["Sentinels","LOUD","Fnatic","Paper Rex","Rex Regum Qeon","NRG","Team Heretics","EDward Gaming","MIBR","2GAME","Team Liquid","G2 Esports","T1","Gen.G","BBL","Leviatán"];
 const F={
+ q5:{n:5,from:0,btn:"Sortear confrontos",hint:"5 times, todos contra todos. Os 4 melhores seguem para os playoffs no sistema Page."},
+ q6:{n:6,from:0,btn:"Sortear confrontos",hint:"6 times, todos contra todos. O 1º e o 2º vão direto às semifinais; do 3º ao 6º jogam as quartas."},
+ q7:{n:7,from:1,btn:"Sortear confrontos",hint:"Time 1: já está nos playoffs. Times 2 a 7: todos contra todos, e os 3 melhores avançam às semifinais."},
+ q8:{n:8,from:0,btn:"Sortear confrontos",hint:"8 times em 2 grupos de 4 (formato GSL). Os 2 melhores de cada grupo vão para semifinais cruzadas e final. Times 1 a 4: grupo A. Times 5 a 8: grupo B."},
+ q10:{n:10,from:0,btn:"Sortear confrontos",hint:"10 times em 2 grupos de 5 (times 1 a 5 e 6 a 10). Passam 2 de cada grupo para semifinais cruzadas e final."},
+ q13:{n:13,from:1,btn:"Sortear confrontos",hint:"Time 1: já está nos playoffs. Times 2 a 7: grupo A. Times 8 a 13: grupo B. Passam 3 de cada grupo, e os 4ºs jogam a vaga do 8º time nos playoffs."},
  show:{n:2,from:0,btn:"Inverter lados",hint:"Escolha as duas equipes. Clique em MD no topo da partida para alternar entre MD1, MD3 e MD5."},
  kick:{n:12,from:4,btn:"Sortear os outros 8",hint:"Times 1 a 4: os melhores colocados, que você escolhe e que entram direto na 2ª rodada. Os outros 8 podem ser sorteados."},
  stage:{n:12,from:0,hint:"Times 1 a 6 no grupo Alpha, 7 a 12 no grupo Omega. Todos se enfrentam e os 4 melhores de cada grupo passam."},
  masters:{n:12,from:4,btn:"Sortear o suíço",hint:"Times 1 a 4: líderes de cada região, direto nos playoffs. Times 5 a 12 jogam o suíço (2 vitórias passam, 2 derrotas saem)."},
  champs:{n:16,from:0,hint:"Quatro times por grupo, na ordem: A, B, C, D."},
  swiss:{n:16,from:0,hint:"Suíço: 3 vitórias classificam, 3 derrotas eliminam. Os 8 classificados vão para os playoffs com chave inferior."},
- d8:{n:8,from:0,hint:"Confrontos na ordem: 1 x 2, 3 x 4…"},
- s8:{n:8,from:0,hint:"Confrontos na ordem: 1 x 2, 3 x 4…"},
- s16:{n:16,from:0,hint:"Confrontos na ordem: 1 x 2, 3 x 4…"}
 };
 const FIRST=(()=>{try{return localStorage.getItem("pickems2")===null}catch(e){return false}})();
 let S={fmt:"kick",names:[...defaults],picks:{}};
@@ -158,6 +161,7 @@ function swiss(ids,T){
 }
 function build(){GP={};
  const f=S.fmt;
+ if(/^q\d+$/.test(f))return qual(f);
  if(f==="show")return[{title:"Show match",rounds:[["Partida única",[m("gf",0,1)]]]}];
  if(f==="kick")return kickoff();
  if(f==="d8")return dbl(range(0,8));
@@ -565,9 +569,12 @@ $("cup-save").onclick=()=>{
 histList();
 /* === grupos, mapas, destaques, tier list === */
 const pool=()=>(S.pool&&S.pool[S.fmt])||MAPS.slice(0,7);
-function group(g,start,title){
- let a=range(start,6);const ids=a.slice(),rounds=[],tb={};ids.forEach(i=>tb[i]={i,v:0,d:0,mp:0,rd:0});
- for(let r=0;r<5;r++){rounds.push(["Rodada "+(r+1),[0,1,2].map(k=>m("grp"+g+r+"-"+k,a[k],a[5-k]))]);a=[a[0],a[5],...a.slice(1,5)]}
+function group(g,start,title,n=6){
+ const ids=range(start,n),rounds=[],tb={};let a=n%2?[...ids,null]:ids.slice();const N=a.length;ids.forEach(i=>tb[i]={i,v:0,d:0,mp:0,rd:0});
+ for(let r=0;r<N-1;r++){
+  const gs=[];for(let k=0;k<N/2;k++){const x=a[k],y=a[N-1-k];if(x!==null&&y!==null)gs.push(m("grp"+g+r+"-"+k,x,y))}
+  rounds.push(["Rodada "+(r+1),gs]);a=[a[0],a[N-1],...a.slice(1,N-1)];
+ }
  let done=true;
  rounds.forEach(([,gs])=>gs.forEach(({id,src:[x,y]})=>{
   const s=series(id,x,y);if(s.win===null){done=false;return}
@@ -576,7 +583,26 @@ function group(g,start,title){
  }));
  const rows=ids.map(i=>tb[i]).sort((x,y)=>y.v-x.v||y.mp-x.mp||y.rd-x.rd||x.i-y.i);
  rows.forEach((r,k)=>GP[r.i]=k);
- return{section:{title,rounds,table:rows},q:range(0,4).map(k=>done?rows[k].i:null)};
+ return{section:{title,rounds,table:rows},q:range(0,n).map(k=>done?rows[k].i:null)};
+}
+function gsl(g,k,title){
+ const id=x=>g+x;
+ return{section:{title,rounds:[["Abertura",[m(id(1),k,k+1),m(id(2),k+2,k+3)]],["Vencedores e eliminação",[m(id(3),W(id(1)),W(id(2))),m(id(4),L(id(1)),L(id(2)))]],["Decisão",[m(id(5),L(id(3)),W(id(4)))]]]},first:W(id(3)),second:W(id(5))};
+}
+function qual(f){
+ const pl=(t,rounds)=>({title:"Playoffs"+(t?": "+t:""),rounds}),fin=(a,b)=>["Final",[m("gf",a,b)]];
+ if(f==="q5"){const g=group("A",0,"Fase de grupos (todos contra todos)",5),q=g.q;
+  return[g.section,pl("sistema Page",[["Fase 1",[m("p1",q[0],q[1]),m("p2",q[2],q[3])]],["Decisão",[m("p3",L("p1"),W("p2"))]],fin(W("p1"),W("p3"))])]}
+ if(f==="q6"){const g=group("A",0,"Fase de grupos (todos contra todos)",6),q=g.q;
+  return[g.section,pl("",[["Quartas",[m("c1",q[2],q[5]),m("c2",q[3],q[4])]],["Semifinais",[m("s1",q[0],W("c2")),m("s2",q[1],W("c1"))]],fin(W("s1"),W("s2"))])]}
+ if(f==="q7"){const g=group("A",1,"Fase de grupos (6 times)",6),q=g.q;
+  return[g.section,pl("",[["Semifinais",[m("s1",0,q[2]),m("s2",q[0],q[1])]],fin(W("s1"),W("s2"))])]}
+ if(f==="q8"){const A=gsl("A",0,"Grupo A"),B=gsl("B",4,"Grupo B");
+  return[A.section,B.section,pl("",[["Semifinais",[m("s1",A.first,B.second),m("s2",B.first,A.second)]],fin(W("s1"),W("s2"))])]}
+ if(f==="q10"){const A=group("A",0,"Grupo A",5),B=group("B",5,"Grupo B",5);
+  return[A.section,B.section,pl("",[["Semifinais",[m("s1",A.q[0],B.q[1]),m("s2",B.q[0],A.q[1])]],fin(W("s1"),W("s2"))])]}
+ const A=group("A",1,"Grupo A",6),B=group("B",7,"Grupo B",6),a=A.q,b=B.q;
+ return[A.section,B.section,{title:"Repescagem (8º lugar)",rounds:[["Decisão",[m("rep",a[3],b[3])]]]},...dbl([0,W("rep"),a[0],b[2],b[0],a[2],a[1],b[1]])];
 }
 function teamCell(i){const c=el("span","cell");c.append(badge(reg(i)),el("span",null,name(i)));return c}
 function table(rows){
